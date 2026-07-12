@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-night-900 font-body text-slate-200 antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 70% -10%, rgba(38, 49, 83, 0.55), transparent 60%),
+      radial-gradient(900px 500px at 10% 110%, rgba(143, 109, 38, 0.12), transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    @apply bg-gold-500/40 text-white;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply border border-white/10 bg-night-850/70 shadow-panel backdrop-blur-md;
+  }
+  .glass-soft {
+    @apply border border-white/[0.07] bg-white/[0.04] backdrop-blur-md;
+  }
+  .gold-text {
+    @apply bg-gradient-to-b from-gold-300 via-gold-400 to-gold-600 bg-clip-text text-transparent;
+  }
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-gold {
+    @apply btn bg-gradient-to-b from-gold-400 to-gold-600 text-night-950 shadow-glow hover:from-gold-300 hover:to-gold-500;
+  }
+  .btn-ghost {
+    @apply btn border border-white/15 bg-white/5 text-slate-200 hover:border-gold-500/40 hover:bg-white/10;
+  }
+  .btn-danger {
+    @apply btn border border-red-400/30 bg-red-500/10 text-red-300 hover:bg-red-500/20;
+  }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-night-800/80 px-4 py-2.5 text-slate-100 placeholder-slate-500 outline-none transition-colors focus:border-gold-500/50;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(207, 168, 78, 0.35) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgba(207, 168, 78, 0.35);
+    border-radius: 3px;
+  }
+  .text-shadow {
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
