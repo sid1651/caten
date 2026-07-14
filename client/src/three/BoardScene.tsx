@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useFrame, useLoader } from '@react-three/fiber';
+import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getBoardGraph } from '@catan/shared';
@@ -144,39 +144,35 @@ function VertexMarker({
   x,
   z,
   color,
+  softHover,
   onClick,
 }: {
   x: number;
   z: number;
   color: string;
+  /** Highlight driven by the screen-space picker (cursor is near, not on) */
+  softHover: boolean;
   onClick: () => void;
 }): JSX.Element {
-  const [hovered, setHovered] = useState(false);
+  const [directHover, setDirectHover] = useState(false);
+  const hovered = directHover || softHover;
   const handleClick = (e: ThreeEvent<MouseEvent>): void => {
     e.stopPropagation();
+    if (e.delta > 6) return; // camera drag released over the marker, not a click
     onClick();
   };
   const handlePointerOver = (e: ThreeEvent<PointerEvent>): void => {
     e.stopPropagation();
-    setHovered(true);
+    setDirectHover(true);
     document.body.style.cursor = 'pointer';
   };
   const handlePointerOut = (): void => {
-    setHovered(false);
+    setDirectHover(false);
     document.body.style.cursor = 'auto';
   };
 
   return (
     <group position={[x, TILE_H + 0.06, z]}>
-      <mesh
-        position={[0, 0.24, 0]}
-        onClick={handleClick}
-        onPointerOver={handlePointerOver}
-        onPointerOut={handlePointerOut}
-      >
-        <sphereGeometry args={[0.42, 18, 14]} />
-        <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
-      </mesh>
       <Pulse>
         <group scale={hovered ? 1.22 : 1.05}>
           <mesh
@@ -248,29 +244,33 @@ function EdgeMarker({
   z,
   rotation,
   color,
+  softHover,
   onClick,
 }: {
   x: number;
   z: number;
   rotation: number;
   color: string;
+  softHover: boolean;
   onClick: () => void;
 }): JSX.Element {
-  const [hovered, setHovered] = useState(false);
+  const [directHover, setDirectHover] = useState(false);
+  const hovered = directHover || softHover;
   return (
     <group position={[x, TILE_H, z]} rotation={[0, rotation, 0]}>
       <mesh
         onClick={(e) => {
           e.stopPropagation();
+          if (e.delta > 6) return; // camera drag, not a click
           onClick();
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
-          setHovered(true);
+          setDirectHover(true);
           document.body.style.cursor = 'pointer';
         }}
         onPointerOut={() => {
-          setHovered(false);
+          setDirectHover(false);
           document.body.style.cursor = 'auto';
         }}
         position={[0, 0.05, 0]}
@@ -285,6 +285,81 @@ function EdgeMarker({
         />
       </mesh>
     </group>
+  );
+}
+
+interface PickTarget {
+  id: string;
+  kind: 'vertex' | 'edge';
+  pos: THREE.Vector3;
+}
+
+/** How close (in CSS pixels) the cursor must be to a marker to pick it */
+const PICK_RADIUS_PX = 32;
+
+/**
+ * Screen-space picker: an invisible disc under the whole board that catches
+ * pointer events missing the marker meshes. It projects every legal spot to
+ * screen coordinates and picks the one nearest the cursor, so tiny markers on
+ * the far side of the island are as easy to hit as the ones up close.
+ */
+function PickPlane({
+  targets,
+  hoveredId,
+  onHover,
+  onPick,
+}: {
+  targets: PickTarget[];
+  hoveredId: string | null;
+  onHover: (id: string | null) => void;
+  onPick: (t: PickTarget) => void;
+}): JSX.Element | null {
+  const { camera, size } = useThree();
+
+  const nearest = (e: ThreeEvent<PointerEvent> | ThreeEvent<MouseEvent>): PickTarget | null => {
+    const px = (e.pointer.x * 0.5 + 0.5) * size.width;
+    const py = (-e.pointer.y * 0.5 + 0.5) * size.height;
+    const v = new THREE.Vector3();
+    let best: PickTarget | null = null;
+    let bestD = PICK_RADIUS_PX;
+    for (const t of targets) {
+      v.copy(t.pos).project(camera);
+      const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
+      if (d < bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    return best;
+  };
+
+  if (targets.length === 0) return null;
+  return (
+    <mesh
+      position={[0, 0.01, 0]}
+      rotation={[-Math.PI / 2, 0, 0]}
+      onClick={(e) => {
+        if (e.delta > 6) return; // camera drag, not a click
+        const hit = nearest(e);
+        if (hit) {
+          e.stopPropagation();
+          onPick(hit);
+        }
+      }}
+      onPointerMove={(e) => {
+        const hit = nearest(e);
+        const id = hit ? hit.id : null;
+        if (id !== hoveredId) onHover(id);
+        document.body.style.cursor = hit ? 'pointer' : 'auto';
+      }}
+      onPointerOut={() => {
+        onHover(null);
+        document.body.style.cursor = 'auto';
+      }}
+    >
+      <circleGeometry args={[14, 32]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
   );
 }
 
@@ -354,6 +429,25 @@ export function BoardScene({
   const graph = useMemo(() => getBoardGraph(), []);
   const markerColor = PLAYER_COLOR_HEX[myColor];
   const robberSet = useMemo(() => new Set(robberTiles), [robberTiles]);
+  const [pickHover, setPickHover] = useState<string | null>(null);
+
+  // Every legal spot as a world position, for the screen-space picker.
+  const pickTargets = useMemo(() => {
+    const targets: PickTarget[] = [];
+    if (onVertexClick) {
+      for (const vid of legalVertices) {
+        const v = graph.vertices.get(vid);
+        if (v) targets.push({ id: vid, kind: 'vertex', pos: new THREE.Vector3(v.x, TILE_H + 0.2, v.z) });
+      }
+    }
+    if (onEdgeClick) {
+      for (const eid of legalEdges) {
+        const e = graph.edges.get(eid);
+        if (e) targets.push({ id: eid, kind: 'edge', pos: new THREE.Vector3(e.x, TILE_H + 0.05, e.z) });
+      }
+    }
+    return targets;
+  }, [graph, legalVertices, legalEdges, onVertexClick, onEdgeClick]);
 
   const forestTex = useLoader(THREE.TextureLoader, '/textures/forest_tile.jpg');
   const hillsTex = useLoader(THREE.TextureLoader, '/textures/hills_tile.jpg');
@@ -438,7 +532,14 @@ export function BoardScene({
           const v = graph.vertices.get(vid);
           if (!v) return null;
           return (
-            <VertexMarker key={vid} x={v.x} z={v.z} color={markerColor} onClick={() => onVertexClick(vid)} />
+            <VertexMarker
+              key={vid}
+              x={v.x}
+              z={v.z}
+              color={markerColor}
+              softHover={pickHover === vid}
+              onClick={() => onVertexClick(vid)}
+            />
           );
         })}
 
@@ -453,10 +554,21 @@ export function BoardScene({
               z={e.z}
               rotation={e.rotation}
               color={markerColor}
+              softHover={pickHover === eid}
               onClick={() => onEdgeClick(eid)}
             />
           );
         })}
+
+      <PickPlane
+        targets={pickTargets}
+        hoveredId={pickHover}
+        onHover={setPickHover}
+        onPick={(t) => {
+          if (t.kind === 'vertex') onVertexClick?.(t.id);
+          else onEdgeClick?.(t.id);
+        }}
+      />
     </group>
   );
 }

@@ -7,6 +7,7 @@ import { BoardScene } from '../three/BoardScene';
 import { BoardStage } from '../three/BoardStage';
 import { demoBoard } from '../three/demoBoard';
 import { Modal } from '../components/ui/primitives';
+import { IntroSplash } from '../components/IntroSplash';
 import { useAuth } from '../stores/authStore';
 import { useGame } from '../stores/gameStore';
 import { toast } from '../stores/toastStore';
@@ -131,6 +132,8 @@ export function Landing(): JSX.Element {
 
   return (
     <div className="min-h-full">
+      <IntroSplash />
+
       {/* Navbar */}
       <header className="fixed inset-x-0 top-0 z-40">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">

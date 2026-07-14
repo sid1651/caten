@@ -104,7 +104,7 @@ export function PlayerPanels({ game }: { game: GameStateView }): JSX.Element {
   };
 
   return (
-    <div className="pointer-events-auto flex flex-col gap-2.5">
+    <div className="pointer-events-auto flex w-fit flex-col gap-2.5">
       {game.players.map((p) => (
         <PlayerCard
           key={p.playerId}
