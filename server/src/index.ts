@@ -1,4 +1,6 @@
 import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
 import { Server } from 'socket.io';
@@ -7,6 +9,8 @@ import { authRouter } from './routes/auth';
 import { connectMongo } from './services/persistence';
 import { registerSockets } from './socket/index';
 import { roomManager } from './services/rooms';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function main(): Promise<void> {
   const app = express();
@@ -26,6 +30,14 @@ async function main(): Promise<void> {
     }
     res.json({ success: true, data: room.view() });
   });
+
+  if (env.nodeEnv === 'production') {
+    const clientDist = path.resolve(__dirname, '../../client/dist');
+    app.use(express.static(clientDist));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(clientDist, 'index.html'));
+    });
+  }
 
   const server = http.createServer(app);
   const io = new Server(server, {
