@@ -19,11 +19,11 @@ function BundleEditor({
   max?: ResourceBundle;
 }): JSX.Element {
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">{title}</p>
-      <div className="grid grid-cols-5 gap-1.5">
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+      <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">{title}</p>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {RESOURCE_TYPES.map((r) => (
-          <div key={r} className="flex flex-col items-center gap-1.5">
+          <div key={r} className="flex flex-col items-center gap-3 rounded-xl border border-white/[0.06] bg-night-900/25 p-2.5">
             <ResourceCard type={r} small selected={bundle[r] > 0} />
             <Stepper
               value={bundle[r]}
@@ -111,6 +111,15 @@ export function TradePanel({ game, open, onClose }: { game: GameStateView; open:
   );
 
   const ratio = game.me.tradeRatios[bankGive];
+  const bankDisabledReason = !isMyTurn
+    ? 'Bank trades are only available on your turn.'
+    : game.phase !== 'main'
+      ? 'Roll the dice first, then trade during your main phase.'
+      : bankGive === bankWant
+        ? 'Choose two different resources.'
+        : game.me.resources[bankGive] < ratio
+          ? `You need ${ratio} ${RESOURCE_LABEL[bankGive]} to make this trade.`
+          : null;
   const submit = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
@@ -139,7 +148,7 @@ export function TradePanel({ game, open, onClose }: { game: GameStateView; open:
           animate={{ x: 0 }}
           exit={{ x: '105%' }}
           transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-          className="glass pointer-events-auto fixed bottom-0 right-0 top-0 z-40 flex w-full max-w-md flex-col gap-4 overflow-y-auto rounded-l-3xl p-5 scrollbar-thin sm:p-6"
+          className="glass pointer-events-auto fixed bottom-0 right-0 top-0 z-40 flex w-full max-w-2xl flex-col gap-5 overflow-y-auto rounded-l-3xl p-5 scrollbar-thin sm:p-7"
           aria-label="Trading"
         >
           <header className="flex items-center justify-between">
@@ -321,10 +330,16 @@ export function TradePanel({ game, open, onClose }: { game: GameStateView; open:
                 </p>
                 <div className="grid grid-cols-5 gap-1.5">
                   {RESOURCE_TYPES.map((r) => (
-                    <button key={r} type="button" onClick={() => setBankGive(r)} className="flex cursor-pointer flex-col items-center gap-1">
-                      <ResourceCard type={r} small selected={bankGive === r} count={game.me.resources[r]} />
+                    <div key={r} className="flex flex-col items-center gap-1">
+                      <ResourceCard
+                        type={r}
+                        small
+                        selected={bankGive === r}
+                        count={game.me.resources[r]}
+                        onClick={() => setBankGive(r)}
+                      />
                       <span className="text-[9px] text-slate-500">{game.me.tradeRatios[r]}:1</span>
-                    </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -332,16 +347,19 @@ export function TradePanel({ game, open, onClose }: { game: GameStateView; open:
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">You receive</p>
                 <div className="grid grid-cols-5 gap-1.5">
                   {RESOURCE_TYPES.map((r) => (
-                    <button key={r} type="button" onClick={() => setBankWant(r)} className="cursor-pointer">
-                      <ResourceCard type={r} small selected={bankWant === r} />
-                    </button>
+                    <ResourceCard key={r} type={r} small selected={bankWant === r} onClick={() => setBankWant(r)} />
                   ))}
                 </div>
               </div>
+              {bankDisabledReason && (
+                <p className="rounded-xl border border-amber-300/15 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">
+                  {bankDisabledReason}
+                </p>
+              )}
               <button
                 type="button"
                 className="btn-gold w-full py-2.5"
-                disabled={!canCreate || bankGive === bankWant || game.me.resources[bankGive] < ratio}
+                disabled={!!bankDisabledReason}
                 onClick={() => void bankTrade(bankGive, bankWant).catch(() => undefined)}
               >
                 Trade {ratio} {RESOURCE_LABEL[bankGive]} → 1 {RESOURCE_LABEL[bankWant]}

@@ -149,7 +149,7 @@ function Fields({ seed }: { seed: number }): JSX.Element {
 }
 
 function Mountains({ seed }: { seed: number }): JSX.Element {
-  const peaks = useMemo(() => scatter(seed, 3, 0.15, 0.45), [seed]);
+  const peaks = useMemo(() => scatter(seed, 3, 0.46, 0.68), [seed]);
   return (
     <group>
       {peaks.map((p, i) => {
